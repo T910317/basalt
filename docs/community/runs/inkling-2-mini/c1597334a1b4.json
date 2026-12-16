@@ -1,0 +1,35 @@
+{
+  "submitter": "W680",
+  "date": "2026-12-16",
+  "commit": "bb70ebecd4",
+  "engine_version": "0.8.0",
+  "preset": "community-1",
+  "model": "Inkling-2-Mini",
+  "gpus": [
+    {
+      "name": "RTX PRO 5000 72GB Blackwell",
+      "vram_gib": 72,
+      "power_w": 300,
+      "pcie": "5.0 x16"
+    }
+  ],
+  "ram_gib": 192,
+  "cpu": "13th Gen Intel Core i7-13700K, 16 cores",
+  "ram_gbps": 51.5,
+  "os": "Windows",
+  "quant": "NVFP4",
+  "kv": "int8",
+  "prefill_16k_tps": 12537.7,
+  "prefill_64k_tps": 11449.4,
+  "decode_tps": 405.6,
+  "decode_conv_tps": 222.4,
+  "decode_struct_tps": 538.5,
+  "decode_prose_tps": 212.9,
+  "accept_conv_pct": 47.9,
+  "accept_struct_pct": 86.4,
+  "accept_prose_pct": 39.1,
+  "draft_len_conv": 2.4,
+  "draft_len_struct": 6.9,
+  "draft_len_prose": 1.8,
+  "engine_args": "--gpu 0 --max-context 63233 --kv int8"
+}

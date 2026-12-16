@@ -1,0 +1,35 @@
+{
+  "submitter": "W680",
+  "date": "2026-12-16",
+  "commit": "bb70ebecd4",
+  "engine_version": "0.8.0",
+  "preset": "community-1",
+  "model": "Qwen3.6-35B-A3B",
+  "gpus": [
+    {
+      "name": "RTX PRO 5000 72GB Blackwell",
+      "vram_gib": 72,
+      "power_w": 300,
+      "pcie": "5.0 x16"
+    }
+  ],
+  "ram_gib": 192,
+  "cpu": "13th Gen Intel Core i7-13700K, 16 cores",
+  "ram_gbps": 52.0,
+  "os": "Windows",
+  "quant": "NVFP4",
+  "kv": "int8",
+  "prefill_16k_tps": 18086.8,
+  "prefill_64k_tps": 14128.7,
+  "decode_tps": 720.8,
+  "decode_conv_tps": 436.0,
+  "decode_struct_tps": 910.1,
+  "decode_prose_tps": 441.7,
+  "accept_conv_pct": 63.2,
+  "accept_struct_pct": 98.1,
+  "accept_prose_pct": 59.6,
+  "draft_len_conv": 2.0,
+  "draft_len_struct": 6.5,
+  "draft_len_prose": 2.1,
+  "engine_args": "--gpu 0 --max-context 66661 --kv int8"
+}
