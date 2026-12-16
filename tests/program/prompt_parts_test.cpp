@@ -482,6 +482,20 @@ int run_prompt_parts_test() {
         std::vector<Ck> only{ck(100, Ck::kRoot), ck(200, Ck::kTurnEnd)};
         only[1].anchor = true;
         check(basalt::program::serve::slot_checkpoint_victim(only) == 1, "with nothing else left the anchor can go");
+
+        std::vector<Ck> mixed{ck(50, Ck::kPeriodic), ck(100, Ck::kRoot), ck(200, Ck::kTurnEnd),
+                              ck(250, Ck::kPeriodic), ck(300, Ck::kTurnEnd)};
+        check(basalt::program::serve::slot_checkpoint_victim(mixed) == 0,
+              "a stride before the system boundary never gets the root pin");
+        kept.clear();
+        basalt::program::serve::select_slot_checkpoints(mixed, live, same, kept);
+        check(kept.size() == 3 && kept[0].source == Ck::kRoot && kept[1].ids.size() == 200 && kept[2].ids.size() == 300,
+              "periodic checkpoints displace neither the root nor either of the latest turn ends");
+        mixed = {ck(50, Ck::kPeriodic), ck(100, Ck::kRoot), ck(150, Ck::kPeriodic), ck(200, Ck::kTurnEnd)};
+        kept.clear();
+        basalt::program::serve::select_slot_checkpoints(mixed, live, same, kept);
+        check(kept.size() == 3 && kept[0].source == Ck::kRoot && kept[1].ids.size() == 150 && kept[2].ids.size() == 200,
+              "a slot with room for a stride takes the longest one");
     }
     std::printf("%s\n", failures ? "FAILED" : "all ok");
     return failures ? 1 : 0;
