@@ -12,6 +12,15 @@
 
 namespace basalt::program::serve {
 
+/// The next stride strictly inside this part, or its existing end. Structural stops do not restart the
+/// stride. Compare distances before adding: even a stride near the signed limit is a valid flag value.
+inline int64_t next_prompt_part(int64_t at, int64_t resume, int64_t end, int64_t every) {
+    if (every <= 0) return end;
+    const int64_t from = std::max(at, resume);
+    const int64_t left = every - (from - resume) % every;
+    return left < end - from ? from + left : end;
+}
+
 /// The last complete part of a stopped prompt. The session may have advanced past it, so its running state
 /// must be mounted before its tokens can become a live conversation again.
 template <class Checkpoint>
@@ -88,6 +97,8 @@ int64_t media_prefix_boundary(const std::vector<ImageKey>& imgs, int64_t floor, 
 /// oldest that is not the root.
 template <class Checkpoint>
 size_t slot_checkpoint_victim(const std::vector<Checkpoint>& checks, int64_t media_a = -1, int64_t media_b = -1) {
+    const size_t periodic = conv_cache::oldest_periodic(checks);
+    if (periodic < checks.size()) return periodic;
     size_t root = 0;
     for (size_t i = 1; i < checks.size(); ++i)
         if (checks[i].ids.size() < checks[root].ids.size()) root = i;
@@ -130,9 +141,16 @@ void select_slot_checkpoints(std::vector<Checkpoint>& checks, const std::vector<
     if (on.empty()) return;
     std::stable_sort(on.begin(), on.end(),
                      [&](size_t a, size_t b) { return checks[a].ids.size() < checks[b].ids.size(); });
-    // the root and the longest ones; with an anchor past the root, one more
-    const bool anchored = std::any_of(on.begin() + 1, on.end(), [&](size_t i) { return checks[i].anchor; });
+    // Reserve the original places for structural checkpoints. Spare places take the longest strides.
+    const auto first = std::find_if(on.begin(), on.end(), [&](size_t i) { return checks[i].source != Checkpoint::kPeriodic; });
+    const bool anchored = first != on.end() && std::any_of(first + 1, on.end(), [&](size_t i) { return checks[i].anchor; });
     const size_t most = basalt::program::conv_cache::kSlotCheckpoints + (anchored ? 1 : 0);
+    size_t excess = on.size() > most ? on.size() - most : 0;
+    on.erase(std::remove_if(on.begin(), on.end(), [&](size_t i) {
+        if (!excess || checks[i].source != Checkpoint::kPeriodic) return false;
+        --excess;
+        return true;
+    }), on.end());
     std::vector<size_t> keep{on.front()};
     for (size_t k = on.size() > most ? on.size() - (most - 1) : 1; k < on.size(); ++k) keep.push_back(on[k]);
     // Optional media anchors share the existing checkpoint pool; pressure may evict them as usual.
@@ -256,7 +274,7 @@ size_t slot_root_checkpoint(const std::vector<Checkpoint>& checks, const Checkpo
     size_t root = checks.size();
     for (size_t i = 0; i < checks.size(); ++i) {
         const Checkpoint& c = checks[i];
-        if (&c == from || c.ids.empty() || c.ids.size() >= resumed.size()) continue;
+        if (&c == from || c.source == Checkpoint::kPeriodic || c.ids.empty() || c.ids.size() >= resumed.size()) continue;
         if (!ids_equal(c.ids.data(), c.ids.size(), resumed.data())) continue;
         if (c.imgs != imgs_below(resumed_imgs, (int64_t) c.ids.size())) continue;
         if (root == checks.size() || c.ids.size() < checks[root].ids.size()) root = i;

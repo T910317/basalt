@@ -485,6 +485,9 @@ Flow Request::restore() {
             runtime_.live_imgs.clear();
             resume = 0;
             from_live = false;   // the reset below clears the checkpoints with it
+        } else if (c->source == ConvCheckpoint::kPeriodic) {
+            basalt::log::info("basalt serve", "conversation cache: mounted periodic checkpoint at %lld tokens (%zu bytes)",
+                              (long long) resume, c->state_a.size());
         }
     }
     if (resume == 0) {

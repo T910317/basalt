@@ -175,6 +175,8 @@ struct CommonOptions {
     /// again).  One is the GDN recurrence of the 36 layers, the QSA indexer tails and the PLE history (~118 MB of host
     /// RAM); the KV cache itself is positional and stays where it is.
     int prompt_cache = model::flag_default::prompt_cache;
+    /// --serve: stride in freshly read tokens. Adapters without periodic checkpoints leave it off.
+    int64_t prompt_cache_every = 0;
     /// --serve: the page-locked RAM, in MiB, the checkpoints of every chain share (the solo session's and every batch
     /// slot's).  Held from the start; when the chains hold more than it fits, the least recently used checkpoint leaves.
     int64_t checkpoint_pool_mib = model::flag_default::checkpoint_pool_mib;

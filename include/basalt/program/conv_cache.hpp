@@ -32,6 +32,16 @@
 
 namespace basalt::program::conv_cache {
 
+/// Strides occupy spare capacity only, even when one precedes the root. Rotate them by last use.
+template <class Checkpoint>
+size_t oldest_periodic(const std::vector<Checkpoint>& checks) {
+    size_t victim = checks.size();
+    for (size_t i = 0; i < checks.size(); ++i)
+        if (checks[i].source == Checkpoint::kPeriodic && (victim == checks.size() || checks[i].used < checks[victim].used))
+            victim = i;
+    return victim;
+}
+
 /// The index in `stamps` of the chain item to drop once the chain holds more than `cap` items.  `stamps`
 /// are the items' last-use stamps; the caller owns the chain and erases the returned index.  Pure and
 /// deterministic so conv_cache_test.cpp can walk the scenarios by hand.
@@ -88,6 +98,25 @@ inline std::pair<size_t, size_t> pool_victim(const std::vector<std::vector<uint6
             }
         }
     return {vc, vi};
+}
+
+/// Apply the same stride-first policy across all chains sharing the byte budget.
+template <class Checkpoint>
+std::pair<size_t, size_t> pool_victim(const std::vector<std::vector<Checkpoint>*>& chains) {
+    size_t chain = chains.size(), at = 0;
+    for (size_t i = 0; i < chains.size(); ++i) {
+        const size_t candidate = oldest_periodic(*chains[i]);
+        if (candidate < chains[i]->size() &&
+            (chain == chains.size() || (*chains[i])[candidate].used < (*chains[chain])[at].used)) {
+            chain = i;
+            at = candidate;
+        }
+    }
+    if (chain < chains.size()) return {chain, at};
+    std::vector<std::vector<uint64_t>> stamps(chains.size());
+    for (size_t i = 0; i < chains.size(); ++i)
+        for (const Checkpoint& c : *chains[i]) stamps[i].push_back(c.used);
+    return pool_victim(stamps);
 }
 
 }  // namespace basalt::program::conv_cache

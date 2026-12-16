@@ -72,13 +72,15 @@ Flow Request::read_prompt() {
                   ? root_boundary(ids, turn_at, runtime_.o.turn_token, runtime_.o.reply_role_token, runtime_.o.prompt_cache_root,
                                   runtime_.o.system_role_token)
                   : -1;
+    auto is_pad = [&](int64_t id) {
+        return id == runtime_.o.image_pad_id || (runtime_.o.video_pad_id >= 0 && id == runtime_.o.video_pad_id);
+    };
     // A prompt with pictures also stops right after the last picture's rows before the new turn: another question
     // about the same pictures (a new chat, or the turn asked again) then finds them read, in a checkpoint that
     // ends where the question begins.
     media_at = -1;
     media_prefix_at = -1;
     if (runtime_.o.prompt_cache > 0 && !runtime_.req_imgs.empty()) {
-        auto is_pad = [&](int64_t id) { return id == runtime_.o.image_pad_id || (runtime_.o.video_pad_id >= 0 && id == runtime_.o.video_pad_id); };
         int64_t end = runtime_.req_imgs.back().start;
         while (end < n && is_pad(ids[(size_t) end])) ++end;
         const int64_t last = turn_at > 0 ? turn_at : n - 1;
@@ -94,9 +96,20 @@ Flow Request::read_prompt() {
     fold_p0 = n - 1;
     defer_read = -1;
     prompt_parts_begin();
-    for (const int64_t to : {root_at, media_prefix_at, media_at, turn_at, n - 1}) {
-        if (to <= at) continue;
-        const Flow flow = read_to(to);
+    const int64_t every = runtime_.o.prompt_cache > 0 ? runtime_.o.prompt_cache_every : 0;
+    for (const int64_t end : {root_at, media_prefix_at, media_at, turn_at, n - 1}) {
+        if (end <= at) continue;
+        Flow flow = Flow::proceed;
+        int64_t to = at;
+        while (to < end) {
+            to = next_prompt_part(to, resume, end, every);
+            if (to >= turn_end) to = end;   // never checkpoint inside the reply being continued
+            if (to < end && !runtime_.req_imgs.empty() && is_pad(ids[(size_t) to - 1]) && is_pad(ids[(size_t) to]))
+                continue;   // skip a stride inside a block of projected rows
+            periodic_at = to < end ? to : -1;
+            flow = read_to(to);
+            if (flow != Flow::proceed) break;
+        }
         if (flow == Flow::quit) break;   // stopped while reading: the rest of the request runs, and ends as cancelled
         if (flow != Flow::proceed) return flow;
     }

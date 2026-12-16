@@ -405,7 +405,7 @@ bool Runtime::touch_check(int64_t to, ConvCheckpoint::Source source) {
     for (ConvCheckpoint& c : checks)
         if ((int64_t) c.ids.size() == to) {   // a turn end or the root outranks a stride that landed on it
             c.used = ++check_clock;
-            if (source > c.source) c.source = source;
+            c.promote(source);
             return true;
         }
     return false;
@@ -415,10 +415,13 @@ void Runtime::keep_check(ConvCheckpoint&& c) {
     c.used = ++check_clock;
     checks.push_back(std::move(c));
     while ((int) checks.size() > o.prompt_cache) {
-        std::vector<uint64_t> stamps;
-        stamps.reserve(checks.size());
-        for (const ConvCheckpoint& k : checks) stamps.push_back(k.used);
-        const size_t victim = basalt::program::conv_cache::eviction_victim(stamps.data(), stamps.size(), o.prompt_cache);
+        size_t victim = conv_cache::oldest_periodic(checks);
+        if (victim == checks.size()) {
+            std::vector<uint64_t> stamps;
+            stamps.reserve(checks.size());
+            for (const ConvCheckpoint& k : checks) stamps.push_back(k.used);
+            victim = conv_cache::eviction_victim(stamps.data(), stamps.size(), o.prompt_cache);
+        }
         if (ckd_inflight(checks[victim].state_a.data())) {
             ckd_finish();   // a failed save drops its own checkpoint: look again
             continue;
@@ -564,19 +567,15 @@ void Runtime::trim_check_pool() {
         std::vector<std::vector<ConvCheckpoint>*> chains{&checks};
         if (solo_out != nullptr) chains.push_back(&solo_out->checks);
         for (BSlot& s : bs) chains.push_back(&s.checks);
-        std::vector<std::vector<uint64_t>> stamps(chains.size());
         size_t held = 0;
         uint64_t held_bytes = 0;
         for (size_t i = 0; i < chains.size(); ++i) {
-            for (const ConvCheckpoint& k : *chains[i]) {
-                stamps[i].push_back(k.used);
-                held_bytes += state_bytes(k);
-            }
+            for (const ConvCheckpoint& k : *chains[i]) held_bytes += state_bytes(k);
             held += chains[i]->size();
         }
         const size_t most = basalt::program::conv_cache::pool_most(o.prompt_cache, o.batch);
         if (held <= most && (check_bytes == 0 || held_bytes <= check_pool * check_bytes)) return;
-        const auto [chain, at] = basalt::program::conv_cache::pool_victim(stamps);
+        const auto [chain, at] = conv_cache::pool_victim(chains);
         std::vector<ConvCheckpoint>& ch = *chains[chain];
         if (ckd_inflight(ch[at].state_a.data())) {
             ckd_finish();   // a failed save drops its own checkpoint: look again

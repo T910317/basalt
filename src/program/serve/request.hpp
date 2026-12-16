@@ -153,8 +153,10 @@ protected:
     int64_t root_at{};
     int64_t media_at{};
     int64_t media_prefix_at{};
-    /// Whether the read stops at `to` with a conversation checkpoint: the root, either edge of the last picture, the turn.
-    bool part_checkpoint(int64_t to) const { return to == turn_at || to == root_at || to == media_at || to == media_prefix_at; }
+    int64_t periodic_at{-1};
+    bool part_checkpoint(int64_t to) const {
+        return to == turn_at || to == root_at || to == media_at || to == media_prefix_at || to == periodic_at;
+    }
     int64_t at{};
     int64_t fold_p0{};
     /// A batch admission's short prompt part that its slot reads in the batch windows (BSlot::pend): its first position,

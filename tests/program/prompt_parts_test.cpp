@@ -28,6 +28,24 @@ void turn(std::vector<int64_t>& ids, int64_t role, int len) {
 
 int run_prompt_parts_test() {
     {
+        using basalt::program::serve::next_prompt_part;
+        const auto cuts = [](int64_t every) {
+            std::vector<int64_t> stops;
+            int64_t at = 3;
+            for (int64_t end : {6, 11, 17, 20})
+                while (at < end) {
+                    at = next_prompt_part(at, 3, end, every);
+                    stops.push_back(at);
+                }
+            return stops;
+        };
+        check(cuts(4) == std::vector<int64_t>{6, 7, 11, 15, 17, 19, 20},
+              "stride starts at resume, crosses structural cuts and visits a coincidence only once");
+        check(cuts(0) == std::vector<int64_t>{6, 11, 17, 20}, "zero stride preserves every original part");
+        check(cuts(INT64_MAX) == cuts(0), "a large stride cannot overflow the position");
+        check(next_prompt_part(0, 0, 32768, 16384) == 16384, "a long prompt stops at its first stride");
+    }
+    {
         struct Image { int64_t start; uint64_t hash; };
         using basalt::program::serve::media_prefix_boundary;
         std::vector<Image> imgs{{10, 100}, {30, 200}};
@@ -111,6 +129,8 @@ int run_prompt_parts_test() {
         std::vector<int32_t> ids;
         std::vector<int32_t> imgs;
         bool anchor = false;
+        enum Source { kTurnEnd, kPeriodic } source = kTurnEnd;
+        uint64_t used = 0;
     };
     auto eq = [](const int32_t* a, size_t n_ids, const int32_t* b) {
         return std::equal(a, a + n_ids, b);
@@ -261,6 +281,7 @@ int run_prompt_parts_test() {
             std::vector<int32_t> imgs;
             uint64_t used;
             bool anchor = false;
+            enum Source { kTurnEnd, kPeriodic } source = kTurnEnd;
         };
         std::vector<StampedCk> chain, slot;
         uint64_t clock = 0;
@@ -482,6 +503,35 @@ int run_prompt_parts_test() {
         std::vector<Ck> only{ck(100, Ck::kRoot), ck(200, Ck::kTurnEnd)};
         only[1].anchor = true;
         check(basalt::program::serve::slot_checkpoint_victim(only) == 1, "with nothing else left the anchor can go");
+
+        std::vector<Ck> mixed{ck(50, Ck::kPeriodic), ck(100, Ck::kRoot), ck(200, Ck::kTurnEnd),
+                              ck(250, Ck::kPeriodic), ck(300, Ck::kTurnEnd)};
+        check(basalt::program::serve::slot_checkpoint_victim(mixed) == 0,
+              "a stride before the system boundary never gets the root pin");
+        kept.clear();
+        basalt::program::serve::select_slot_checkpoints(mixed, live, same, kept);
+        check(kept.size() == 3 && kept[0].source == Ck::kRoot && kept[1].ids.size() == 200 && kept[2].ids.size() == 300,
+              "periodic checkpoints displace neither the root nor either of the latest turn ends");
+        mixed = {ck(50, Ck::kPeriodic), ck(100, Ck::kRoot), ck(150, Ck::kPeriodic), ck(200, Ck::kTurnEnd)};
+        kept.clear();
+        basalt::program::serve::select_slot_checkpoints(mixed, live, same, kept);
+        check(kept.size() == 3 && kept[0].source == Ck::kRoot && kept[1].ids.size() == 150 && kept[2].ids.size() == 200,
+              "a slot with room for a stride takes the longest one");
+        using basalt::program::conv_cache::oldest_periodic;
+        mixed = {ck(50, Ck::kPeriodic), ck(100, Ck::kRoot), ck(150, Ck::kPeriodic), ck(200, Ck::kTurnEnd)};
+        mixed[0].used = 5;
+        mixed[2].used = 4;
+        check(oldest_periodic(mixed) == 2, "the least recently used stride leaves before older turn ends and roots");
+        check(oldest_periodic(only) == only.size(), "a full structural chain has no room for a new stride");
+        std::vector<std::vector<Ck>*> pool{&only, &mixed, &kept};
+        const auto victim = basalt::program::conv_cache::pool_victim(pool);
+        check(victim.first == 2 && victim.second == 1, "the shared pool evicts a stride across chains first");
+        mixed[0].promote(Ck::kTurnEnd);
+        mixed[0].promote(Ck::kPeriodic);
+        check(mixed[0].source == Ck::kTurnEnd, "a turn supersedes a coincident stride in either order");
+        mixed[0].promote(Ck::kRoot);
+        mixed[0].promote(Ck::kTurnEnd);
+        check(mixed[0].source == Ck::kRoot, "a turn cannot demote the root");
     }
     std::printf("%s\n", failures ? "FAILED" : "all ok");
     return failures ? 1 : 0;

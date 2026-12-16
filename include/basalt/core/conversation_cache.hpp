@@ -263,6 +263,10 @@ struct ConversationCheckpoint {
     /// What took the checkpoint: the end of a prompt, a fixed stride inside a long one, or the end of the system prompt.
     enum Source : uint8_t { kTurnEnd = 0, kPeriodic = 1, kRoot = 2 };
     Source source = kTurnEnd;
+    /// Serialized source values are not priority ranks. A stride never demotes a turn or a root.
+    void promote(Source incoming) {
+        if (source == kPeriodic || incoming == kRoot) source = incoming;
+    }
     std::vector<int32_t> ids;
     std::vector<ConversationImageKey> imgs;
     /// The model's running state, its parts as the model names them.

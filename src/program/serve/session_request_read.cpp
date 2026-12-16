@@ -342,8 +342,9 @@ Flow SessionRequest::read_to(int64_t to) {
         // The full projected block has landed. Keep the image and its state together.
         if (image && at < to && can_yield && n - 1 - at > kWindowReadMax && yield_requested()) return park_prompt(0);
     }
-    if (part_checkpoint(to) &&
-        !rt_.checkpoint_at(to, to == root_at ? ConvCheckpoint::kRoot : ConvCheckpoint::kTurnEnd, ids)) {
+    const auto source = to == root_at ? ConvCheckpoint::kRoot
+                      : to == periodic_at ? ConvCheckpoint::kPeriodic : ConvCheckpoint::kTurnEnd;
+    if (part_checkpoint(to) && !rt_.checkpoint_at(to, source, ids)) {
         std::printf("ERR saving a conversation checkpoint failed: %s\n", runtime_.err.c_str());
         return Flow::error;
     }

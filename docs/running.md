@@ -47,6 +47,11 @@ prefix moves the conversation it displaces to RAM, one at a time, if free RAM st
 `--conversation-cache-min-free-mib` (default 2560) and `--ram-reserve-mib`. The conversation's
 next turn resumes from it.
 
+On Flash-Next, `--prompt-cache-every N` also takes a checkpoint every N tokens from where the prompt read resumes
+(default 16384, 0 disables these extra stops). This can save part of a repeated prefix inside one long message.
+The stride skips cuts inside projected media and shares the existing checkpoint budget. Strides leave before turn
+ends and the system prompt. For a stable shared prefix, a turn boundary lets the next request reuse it to the end.
+
 A park the RAM tier has no room for sheds parked conversations first, the ones the eviction policy picks, until its own physical-RAM
 check passes; it is refused only when even an empty tier leaves too little free. The same shed serves an idle slot's conversation
 leaving VRAM. A conversation written to the disk tier is preferred over shedding a park in RAM.

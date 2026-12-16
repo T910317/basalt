@@ -8,6 +8,8 @@
 namespace basalt::models::qwen4exp {
 
 struct Options : CommonOptions {
+    Options() { prompt_cache_every = model::flag_default::prompt_cache_every; }
+
     /// The forms the pack's weights are in, from its sections (engine_run): the prompt path's readers and buffers follow them.
     bool native_dense = false;   ///< the dense projections are native GGUF blocks (no int8 copy)
     bool hc_bf16 = false;        ///< the hyper-connection matrices are BF16 (no int8 or FP8 copy)
@@ -142,8 +144,6 @@ struct Options : CommonOptions {
     int cvec_first = -1, cvec_last = -1;   ///< llama.cpp's defaults: 1 .. the last layer
     int cvec_mode = 1;                     ///< 0 = project, 1 = add (llama.cpp's default)
     int cvec_single = -1;                  ///< --cvec-dir single:L (project mode): layer L's direction everywhere
-    /// --serve: also keep a checkpoint every N freshly read prompt tokens (0 = only at the last turn boundary)
-    int64_t prompt_cache_every = model::flag_default::prompt_cache_every;
 };
 
 /// The verifier's window rows (Options::window_rows once decided).

@@ -405,6 +405,8 @@ bool SessionRuntime::checkpoint_at(int64_t to, ConvCheckpoint::Source source, co
     if (o.prompt_cache <= 0 || to < 1 || session().running_bytes() == 0) return true;
     ckd_finish();   // the save before this one lands first; one that failed has left the chain
     if (touch_check(to, source)) return true;
+    if (source == ConvCheckpoint::kPeriodic && (int64_t) checks.size() >= o.prompt_cache &&
+        conv_cache::oldest_periodic(checks) == checks.size()) return true;
     const std::vector<int32_t> ids(prompt.begin(), prompt.begin() + to);
     ConvCheckpoint c;
     if (!capture_check(session(), to, source, ids.data(), imgs_below(req_imgs, to), c)) {
