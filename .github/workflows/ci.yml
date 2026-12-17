@@ -1,22 +1,25 @@
-name: Windows cache validation (patch)
+name: Windows PR2933 validation
 on:
   workflow_dispatch:
   push:
-    branches: [ci-2728-windows-patch]
+    branches: [ci-2933-windows]
 permissions:
   contents: read
 env:
   CUDA_VERSION: "13.0.2"
-  TAG: "v0.8.0-patch.72832ece64"
 jobs:
   build:
     strategy:
+      fail-fast: false
       matrix:
         include:
-          - os: windows-2022
-            platform: windows-x64
-            cuda_arch: 120
-    runs-on: ${{ matrix.os }}
+          - name: main-8d0e110f
+            sha: 8d0e110feb26a32f712ff14c2fed79716c170101
+            tag: v0.8.0-main.8d0e110f
+          - name: pr2933-c8626c59
+            sha: c8626c59f176e29bf05908eff63d772e2274737c
+            tag: v0.8.0-pr2933.c8626c59
+    runs-on: windows-2022
     timeout-minutes: 360
     defaults:
       run:
@@ -24,21 +27,19 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
-          ref: 72832ece6489d6f9367705f1b81fc6ad450395e9
+          repository: jesdga95/basalt
+          ref: ${{ matrix.sha }}
           persist-credentials: false
 
-      # the same toolchain and cache keys as ci.yml, so a release build starts from main's compiler cache
       - uses: ./.github/actions/toolchain
         with:
-          cuda-version: ${{ matrix.cuda_version || env.CUDA_VERSION }}
-          cache-key: ${{ matrix.os }}
+          cuda-version: ${{ env.CUDA_VERSION }}
+          cache-key: windows-2022
 
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: "3.12"
 
-      # the archive ships pyproject.toml and uv.lock, not an environment: the user's `uv sync` makes it;
-      # nor the build machine's CUDA folder as a RUNPATH: the user's loader finds cuBLAS
       - name: Configure
         run: >
           cmake -S . -B build -G Ninja
@@ -47,7 +48,7 @@ jobs:
           -DBASALT_MODELS=all
           -DBASALT_PYTHON_ENV=OFF
           -DBASALT_CUDA_RUNPATH=OFF
-          -DCMAKE_CUDA_ARCHITECTURES=${{ matrix.cuda_arch }}
+          -DCMAKE_CUDA_ARCHITECTURES=120
           -DCMAKE_C_COMPILER_LAUNCHER=ccache
           -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
           -DCMAKE_CUDA_COMPILER_LAUNCHER=ccache
@@ -56,7 +57,7 @@ jobs:
         run: cmake --build build -j "$(nproc)"
 
       - name: Package
-        run: python tools/package_release.py --tag "$TAG" --platform "${{ matrix.platform }}" --out dist
+        run: python tools/package_release.py --tag "${{ matrix.tag }}" --platform windows-x64 --out dist
 
       - name: Record revision and checksums
         run: |
@@ -65,47 +66,7 @@ jobs:
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: archive-${{ matrix.platform }}
+          name: archive-${{ matrix.name }}
           path: dist/*
           if-no-files-found: error
           retention-days: 7
-  program_header_tests:
-    runs-on: windows-2022
-    timeout-minutes: 12
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
-        with:
-          ref: 72832ece6489d6f9367705f1b81fc6ad450395e9
-          persist-credentials: false
-      - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
-        with:
-          arch: x64
-      - name: Compile the CPU-only program_header_tests target
-        shell: cmd
-        run: >
-          cl /nologo /std:c++20 /EHsc /utf-8 /DNOMINMAX /DWIN32_LEAN_AND_MEAN /Isrc /Iinclude
-          tests/program/program_header_suite_main.cpp tests/program/conv_cache_test.cpp
-          tests/program/prefix_anchor_test.cpp tests/program/prompt_parts_test.cpp
-          tests/program/batch_plan_test.cpp tests/program/media_cache_test.cpp /Fe:program_header_tests.exe
-      - name: Check retention and prompt cuts
-        shell: cmd
-        run: program_header_tests.exe
-
-
-  lint:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 7
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
-        with:
-          ref: 72832ece6489d6f9367705f1b81fc6ad450395e9
-          persist-credentials: false
-      - name: Upstream source checks
-        run: |
-          tools/check_platform_boundary.sh
-          tools/check_stderr_logging.sh
-          tools/check_cu_includes.sh
-          python3 tools/check_file_lines.py
-          python3 tools/flags/gen.py --check
-          python3 tools/check_model_layering.py
-
